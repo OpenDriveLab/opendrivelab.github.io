@@ -29,9 +29,9 @@ function decodeArray(buf, a) {
 }
 
 /**
- * Undo gzip on an asset stored compressed under its usual name (the hosted project page does this for the large
- * binaries; GitHub Pages does not compress them itself). Plain files pass through: none of the asset formats
- * (onnx, mjb, glb, json, DB bin) starts with the gzip magic 1f 8b 08.
+ * Undo gzip on an asset stored compressed under its usual name (the hosted project page stores the large binaries
+ * this way: a smaller repository, and compressed transfer even from hosts that do not gzip on the fly). Plain files
+ * pass through: none of the asset formats (onnx, mjb, glb, json, DB bin) starts with the gzip magic 1f 8b 08.
  */
 export async function maybeGunzip(buf) {
   const b = new Uint8Array(buf, 0, Math.min(3, buf.byteLength));
