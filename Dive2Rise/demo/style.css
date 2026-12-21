@@ -128,6 +128,14 @@ body.simple .row > label:first-child { min-width: 0; }
 #logos img { height: 26px; width: auto; display: block; }
 @media (max-width: 900px) { #logos { gap: 12px; padding: 6px 10px; } #logos img { height: 18px; } }
 
+/* Reset on the 3D view, bottom right: always in sight (when embedded, the panel's Reset can be below its fold) */
+#viewReset { position: absolute; right: 372px; bottom: 14px; padding: 7px 16px; border-radius: 18px; font-size: 14px;
+  font-weight: 600; color: #e8edf2; background: rgba(17, 22, 28, .78); border: 1px solid rgba(255, 255, 255, .18);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, .25); cursor: pointer; }
+#viewReset:hover, #viewReset:focus-visible { color: #000; background: var(--accent); border-color: var(--accent); }
+body.simple #viewReset { right: 292px; }
+@media (max-width: 900px) { #viewReset, body.simple #viewReset { right: 12px; bottom: calc(45vh + 12px); padding: 5px 12px; font-size: 13px; } }
+
 /* project-page look when embedded: Figtree, mixed case (same font as the page and the video). The font files come
    from the project page (../fonts/, only fetched in ?simple=1); standalone the system sans is used. */
 @font-face { font-family: "Figtree"; font-weight: 400; font-display: swap; src: url(../fonts/Figtree-400-latin.woff2) format("woff2"); }

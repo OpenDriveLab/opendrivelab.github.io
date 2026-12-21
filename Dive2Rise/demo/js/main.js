@@ -161,6 +161,7 @@ $('random').onclick = () => queueShot(true);
 $('auto').onclick = () => { auto = !auto; $('auto').classList.toggle('on', auto); };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? '▶ Resume' : '⏸ Pause'; };
 $('reset').onclick = () => { queued = null; director.resetRobot(); renderer.trail.length = 0; log('— reset —'); };
+$('viewReset').onclick = () => $('reset').click();
 $('push').onclick = () => {
   if (director.state === 'armed' || director.state === 'arming') { log('While armed the robot is pinned in the ready pose (as in training) and cannot be pushed'); return; }
   const a = rng.range(-Math.PI, Math.PI);
