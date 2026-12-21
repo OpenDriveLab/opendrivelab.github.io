@@ -1,0 +1,20 @@
+{
+ "goalkeeper": {
+  "ckpt": "k1_goalkeeper_mjlab/checkpoints/save_dr_14500/model_14500.pt",
+  "task": "Mjlab-Goalkeeper-SaveDR-K1"
+ },
+ "getup": {
+  "ckpt": "supermimic_k1/checkpoints/bones6_official_55k/actor.pt",
+  "task": "SuperMimic-GenCoord-K1"
+ },
+ "walk": {
+  "ckpt": "supermimic_k1/checkpoints/lafan_walk_official_100k/actor.pt",
+  "task": "SuperMimic-GenCoord-K1"
+ },
+ "goalkeeper_oneshot2": {
+  "ckpt": "k1_goalkeeper_mjlab/checkpoints/oneshot2_12999/model_12999.pt",
+  "task": "Mjlab-Goalkeeper-Save-K1",
+  "file": "goalkeeper_oneshot2.onnx",
+  "note": "backup"
+ }
+}
