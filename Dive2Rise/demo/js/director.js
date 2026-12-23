@@ -30,7 +30,6 @@ export const DIRECTOR_CFG = {
   kinematicSpeed: 1.0,   // m/s, kinematic move back to the home spot when walk_db is not installed
   recoverS: 1.0,
   ballPark: [5.5, 0.0, 0.11],
-  netX: -0.75,             // soft net behind the goal line (visual goal is at x = -0.6)
   // live ball (external sensor): the sim ball follows the measurements / the KF until it is this
   // close to the trunk, then physics takes over (contact with the simulated robot)
   liveSyncDist: 0.8,
@@ -285,9 +284,6 @@ export class Director {
     sim.controlStep();
     if (sim.est) sim.est.update();
     this.stateT += sim.controlDt;
-    // soft net: once behind the goal line the ball loses its speed
-    const bp = sim.ballPos();
-    if (bp[0] < cfg.netX && Math.abs(bp[1]) < 1.6 && bp[2] < 1.5) sim.dampBall(0.85);
     if (this.ballMode === 'live') this.liveBall();
 
     switch (this.state) {
@@ -349,14 +345,14 @@ export class Director {
           if (!o) {
             const b = sim.ballPos();
             if (b[0] < GOAL.x) o = Math.abs(b[1]) < GOAL.halfWidth && b[2] < GOAL.height ? 'goal' : 'wide';
-            else if (since > 1.5) o = 'blocked';
+            else if (since > 1.5) o = sim.frameHit ? 'wide' : 'blocked'; // off the post / bar and out
           }
           if (o) {
             this.outcomeLogged = true;
             this.stats[{ save: 'saves', goal: 'goals', wide: 'wide', blocked: 'blocked' }[o]] += 1;
             this.shotRecord.outcome = o;
             this.lastOutcome = o;
-            this.log_({ save: 'SAVED', goal: 'GOAL conceded', wide: 'shot went wide', blocked: 'kept out by the body' }[o]);
+            this.log_({ save: 'SAVED', goal: 'GOAL conceded', wide: sim.frameHit ? 'off the goal frame' : 'shot went wide', blocked: 'kept out by the body' }[o]);
           }
         }
         const still = this.updateStill();

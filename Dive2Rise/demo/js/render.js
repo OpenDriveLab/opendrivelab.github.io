@@ -9,6 +9,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import { GOAL } from './field.js';
+import { FRAME } from './net.js';
 import { maybeGunzip } from './assets.js';
 
 const v3 = (p) => new THREE.Vector3(p[0], p[2], -p[1]); // MuJoCo -> three
@@ -166,19 +167,15 @@ export class Renderer {
 
   _buildGoal() {
     // PVC-pipe goal as on the real set: frame, ground bars, slanted back supports, diamond net, LiDAR on the bar
-    const { x, halfWidth: hw, height: h, depth: d } = GOAL;
+    const { x, halfWidth: hw, height: h, depth: d, tube: r } = GOAL;
     const post = new THREE.MeshStandardMaterial({ color: 0xf2f2f0, roughness: 0.35, metalness: 0.05 });
-    const r = 0.035, back = x - d;
+    const back = x - d;
+    for (const [a, b, rad] of FRAME) this._tube(a, b, rad, post);
     for (const s of [-1, 1]) {
-      this._tube([x, s * hw, 0], [x, s * hw, h], r, post);
-      this._tube([x, s * hw, r], [back, s * hw, r], r, post);
-      this._tube([x, s * hw, h], [back, s * hw, r], r * 0.8, post);
       const knee = new THREE.Mesh(new THREE.SphereGeometry(r * 1.25, 16, 12), post);
       knee.position.copy(v3([x, s * hw, h]));
       this.scene.add(knee);
     }
-    this._tube([x, -hw, h], [x, hw, h], r, post);
-    this._tube([back, -hw, r], [back, hw, r], r, post);
     const pts = [], step = 0.13;
     const top = [x, h], bot = [back, r], L = Math.hypot(top[0] - bot[0], top[1] - bot[1]);
     const P = (u, v) => [top[0] + (bot[0] - top[0]) * (v / L), u, top[1] + (bot[1] - top[1]) * (v / L)];

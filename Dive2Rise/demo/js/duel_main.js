@@ -18,7 +18,7 @@ ort.env.wasm.wasmPaths = new URL('../vendor/ort/', import.meta.url).href;
 ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 
 let loaded = 0;
-const TOTAL = 114491967;
+const TOTAL = 114496784;
 async function loadBytes(p) {
   const res = await fetch(p);
   if (!res.ok) throw new Error(`${p}: HTTP ${res.status}`);

@@ -5,6 +5,7 @@
 // before commands/observations are computed).
 
 import { quatToMat, matVec, matTVec } from './math.js';
+import { netContact, netDrag, onFrame } from './net.js';
 
 // Solver settings each policy was trained with (build_scene.py check: the robot is identical,
 // only these differ between the goalkeeper env and the SuperMimic tracking env).
@@ -38,6 +39,9 @@ export class K1Sim {
     this.lastTorque = new Float64Array(this.nj);
     this.time = 0;
     this.physicsMode = null;
+    this.ballR = 0.11;
+    this.frameHit = false; // the ball touched the goal frame / the net since the last setBall()
+    this.netHit = false;
     this.setPhysics('goalkeeper');
   }
 
@@ -71,7 +75,9 @@ export class K1Sim {
   controlStep(hook = null) {
     for (let k = 0; k < this.decimation; k++) {
       this._applyTorques();
+      const prev = this.ballPos();
       this.mj.mj_step(this.model, this.data);
+      this._goalContact(prev);
       if (hook) hook(k);
     }
     this.mj.mj_forward(this.model, this.data);
@@ -176,6 +182,7 @@ export class K1Sim {
     return [v[a], v[a + 1], v[a + 2]];
   }
   setBall(pos, vel = [0, 0, 0], angVel = [0, 0, 0]) {
+    this.frameHit = false; this.netHit = false;
     const a = this.meta.ball_qadr, b = this.meta.ball_vadr;
     const q = this.data.qpos, v = this.data.qvel;
     q[a] = pos[0]; q[a + 1] = pos[1]; q[a + 2] = pos[2];
@@ -183,14 +190,21 @@ export class K1Sim {
     for (let i = 0; i < 3; i++) { v[b + i] = vel[i]; v[b + 3 + i] = angVel[i]; }
     this.mj.mj_forward(this.model, this.data);
   }
-  /** Scale the ball velocity (a soft "net" behind the goal line). */
-  dampBall(f) {
-    const b = this.meta.ball_vadr, v = this.data.qvel;
-    for (let i = 0; i < 6; i++) v[b + i] *= f;
+  /** The net (net.js) stops the ball; the frame is part of the MuJoCo model, only noted here. */
+  _goalContact(prev) {
+    const pos = this.ballPos();
+    if (!this.frameHit && onFrame(pos, this.ballR)) this.frameHit = true;
+    const c = netContact(prev, pos, this.ballVel(), this.ballR);
+    const a = this.meta.ball_qadr, b = this.meta.ball_vadr, q = this.data.qpos, v = this.data.qvel;
+    if (c) this.netHit = true;
+    if (this.netHit) { const k = netDrag(pos, this.dt); for (const i of [0, 1, 3, 4, 5]) v[b + i] *= k; }
+    if (!c) return;
+    for (let i = 0; i < 3; i++) { q[a + i] = c.pos[i]; v[b + i] = c.vel[i]; v[b + 3 + i] *= 0.9; }
   }
 
   reset() {
     this.mj.mj_resetData(this.model, this.data);
+    this.frameHit = false; this.netHit = false;
     this.time = 0;
   }
 }

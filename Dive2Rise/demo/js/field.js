@@ -1,7 +1,7 @@
 // Field geometry shared by the director (outcome), the renderer and the UI (MuJoCo frame, metres).
 // The robot's home is the origin facing +x; shots come from +x. The save plane of the training
 // task is x = 0.1; shots were sampled with |y| <= 1.35, z in [0.25, 1.30] at that plane.
-export const GOAL = { x: -0.6, halfWidth: 1.4, height: 1.4, depth: 0.6 };
+export const GOAL = { x: -0.6, halfWidth: 1.4, height: 1.4, depth: 0.6, tube: 0.035 }; // tube: pipe radius. Read by tools/build_scene.py too: rebuild both .mjb after a change
 export const TRAINED = { y: [-1.35, 1.35], z: [0.25, 1.30], flight: [0.65, 1.5] };
 
 // Effective save region of the oneshot2 policy (grid evaluation of the training task, 8 shots
