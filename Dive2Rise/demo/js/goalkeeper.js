@@ -30,8 +30,43 @@ export const SHOT_CFG = {
   tracker_v_prior: [-5.89, 0.0, 3.99], tracker_v_prior_std: [1.82, 3.22, 0.84],
   tracker_sigma_floor: 0.02,
   imu_accel_bias_std: 0.05, imu_gyro_bias_std_deg: 0.2, imu_accel_noise: 0.05, imu_gyro_noise_deg: 0.2,
+  bounce: null,          // ground-bounce model of the KF (BOUNCE below); null = free flight only, as in training
+  ground_dz: -0.2,       // with `bounce`: a ball that touches the ground first is given to the policy this much lower
+                         // (m). The policy only trained on airborne balls and dives over low ones; tuned in test/duel.mjs
   stopped_vx_threshold: 0.3, stop_min_x: 0.0, block_delta_vx: 2.0, block_distance: 0.38,
 };
+
+/**
+ * Ball on the pitch, fitted on the 1000 simulated G1 kicks of assets/g1_bank.json: vertical speed x e; horizontal
+ * speed loses mu * (vertical impulse), at most 1 - kMin of it. First bounce (sliding ball) / later ones (already rolling).
+ */
+export const BOUNCE = { r: 0.11, e: 0.76, eStd: 0.05, mu: [0.5, 0.2], kMin: [0.78, 0.85], kStd: 0.02, vRoll: 0.3 };
+
+/** Velocity factors [horizontal, vertical] of bounce number n (0 = first) for incoming velocity v. */
+export function bounceGain(v, n, b = BOUNCE) {
+  const i = Math.min(n, 1), vh = Math.max(Math.hypot(v[0], v[1]), 1e-6), up = -b.e * v[2] < b.vRoll ? 0 : b.e;
+  return [Math.max(1 - (b.mu[i] * (1 + b.e) * Math.abs(v[2])) / vh, b.kMin[i]), -up];
+}
+
+/** Ball state (6) carried on to the plane x = X with ground bounces: [t, y, z, bounces on the way]; n = bounces so far. */
+export function crossWithBounces(mu, X, n, b = BOUNCE, tMax = 2, gain = [1, 1]) {
+  const p = [mu[0], mu[1], Math.max(mu[2], b.r)], v = [mu[3], mu[4], mu[5]], g = 9.81;
+  let t = 0;
+  for (let i = 0; i < 12; i++) {
+    const tx = Math.min(Math.max((X - p[0]) / v[0], 0), tMax - t);
+    const rolling = p[2] - b.r < 1e-6 && Math.abs(v[2]) < 1e-6;
+    const tg = rolling ? Infinity : (v[2] + Math.sqrt(v[2] * v[2] + 2 * g * (p[2] - b.r))) / g; // next touch
+    const dt = Math.min(tx, tg);
+    t += dt;
+    for (let k = 0; k < 2; k++) p[k] += v[k] * dt;
+    if (rolling) return [t, p[1], b.r, i + 1];
+    p[2] += v[2] * dt - 0.5 * g * dt * dt; v[2] -= g * dt;
+    if (tx <= tg) return [t, p[1], p[2], i];
+    const [kh, kv] = bounceGain(v, n + i, b);
+    v[0] *= kh * gain[0]; v[1] *= kh * gain[0]; v[2] *= kv * gain[1]; p[2] = b.r;
+  }
+  return [t, p[1], b.r, 12];
+}
 
 const HIST = 10;
 const TERMS = [3, 3, 22, 22, 22, 3, 3]; // ang_vel, gravity, joint_pos, joint_vel, actions, kf_sigma, kf_intercept
@@ -152,6 +187,7 @@ export class GoalkeeperController {
     for (let i = 0; i < 3; i++) this.kfP[i * 7] = sigma0 * sigma0;
     for (let i = 0; i < 3; i++) this.kfP[(3 + i) * 7] = c.tracker_v_prior_std[i] ** 2;
     this.kfReady = true;
+    this.kfBounces = 0;
     this._initImu();
   }
 
@@ -284,6 +320,18 @@ export class GoalkeeperController {
     for (let i = 0; i < 3; i++) APAt[i * 7] += c.tracker_q_pos;
     for (let i = 3; i < 6; i++) APAt[i * 7] += c.tracker_q_vel;
     this.kfP = APAt;
+    if (c.bounce && mu[2] < c.bounce.r && mu[5] < 0) this._kfBounce(c.bounce);
+  }
+
+  /** The predicted ball touched the ground: reflect the state, scale the velocity covariance, add the model's spread. */
+  _kfBounce(b) {
+    const mu = this.kfMu, P = this.kfP, v = [mu[3], mu[4], mu[5]], [kh, kv] = bounceGain(v, this.kfBounces, b);
+    mu[2] = b.r + (kv ? b.e * (b.r - mu[2]) : 0);
+    mu[3] *= kh; mu[4] *= kh; mu[5] *= kv;
+    const D = [1, 1, kv || 1, kh, kh, kv];
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) P[i * 6 + j] *= D[i] * D[j];
+    P[21] += (b.kStd * v[0]) ** 2; P[28] += (b.kStd * v[1]) ** 2; P[35] += (b.eStd * v[2]) ** 2 + 0.05 ** 2;
+    if (kv) this.kfBounces += 1;
   }
 
   _kfCorrect(meas, r2) {
@@ -313,6 +361,7 @@ export class GoalkeeperController {
     const vx = mu[3];
     const valid = this.kfReady && vx < -0.1;
     if (!valid) return;
+    if (c.bounce) return this._interceptWithBounces(c.bounce);
     const p = [mu[0], mu[1], mu[2]], v = [mu[3], mu[4], mu[5]];
     let t = (c.catch_x - p[0]) / vx;
     t = Math.min(Math.max(t, 0), 2);
@@ -345,11 +394,36 @@ export class GoalkeeperController {
     const sy = Math.sqrt(Math.max(Sd[1], 1e-8));
     const sz = Math.sqrt(Math.max(Sd[2], 1e-8));
     const st = Math.sqrt(Math.max(Sd[0], 1e-8));
-    const plane = [c.catch_x, y, z];
-    this.kfPlane = plane;
+    this._setIntercept(t, y, z, [sy, sz, st]);
+  }
+
+  /** Same outputs as the free-flight version, with the ground in the way; sigma from finite differences. */
+  _interceptWithBounces(b) {
+    const X = this.cfg.catch_x, mu = Array.from(this.kfMu), P = this.kfP, n = this.kfBounces;
+    const f = (m, gain) => crossWithBounces(m, X, n, b, 2, gain), [t, y, z, ahead] = f(mu);
+    const J = mu.map((_, k) => { // d(t, y, z) / d mu_k
+      const h = k < 3 ? 0.01 : 0.05, a = mu.slice(), c = mu.slice();
+      a[k] += h; c[k] -= h;
+      const fa = f(a), fc = f(c);
+      return [0, 1, 2].map((i) => (fa[i] - fc[i]) / (2 * h));
+    });
+    const gk = f(mu, [1 + b.kStd, 1]), ge = f(mu, [1, 1 + b.eStd / b.e]), base = [t, y, z];
+    const s = [0, 1, 2].map((i) => {
+      let q = (gk[i] - base[i]) ** 2 + (ge[i] - base[i]) ** 2; // spread of the bounces still to come
+      for (let k = 0; k < 6; k++) for (let l = 0; l < 6; l++) q += J[k][i] * P[k * 6 + l] * J[l][i];
+      return Math.sqrt(Math.max(q, 1e-8));
+    });
+    this._setIntercept(t, y, z, [s[1], s[2], s[0]], n + ahead ? this.cfg.ground_dz : 0);
+  }
+
+  /** dz: shift of the height given to the policy; kfPlane keeps the prediction itself. */
+  _setIntercept(t, y, z, sigma, dz = 0) {
+    const c = this.cfg;
+    this.kfPlane = [c.catch_x, y, z];
+    const plane = [c.catch_x, y, z + dz];
     const pb = matTVec(this.imuR, [plane[0] - this.imuP[0], plane[1] - this.imuP[1], plane[2] - this.imuP[2]]);
     this.kfIntercept = [pb[1], pb[2], t];
-    this.kfSigma = [sy, sz, st];
+    this.kfSigma = sigma;
   }
 
   // ------------------------------------------------------------------ observation + action

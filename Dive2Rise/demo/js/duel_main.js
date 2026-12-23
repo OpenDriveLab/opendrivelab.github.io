@@ -54,7 +54,7 @@ try {
   progress('G1');
   const g1 = await attachG1(app.sim, ort, loadBytes);
   const bank = JSON.parse(new TextDecoder().decode(await loadBytes('assets/g1_bank.json')));
-  duel = new Duel({ g1, director: app.director, bank, cfg: { dist: Math.max(Number(params.get('dist')) || 8, PENALTY), kind: params.get('kind') || 'air' } });
+  duel = new Duel({ g1, director: app.director, bank, cfg: { dist: Math.max(Number(params.get('dist')) || 8, PENALTY), kind: params.get('kind') || 'any' } });
   renderer = new DuelRenderer($('view'), app.sim, duel, await loadBytes('assets/g1_visual.bin'));
 } catch (e) {
   $('loadmsg').textContent = `Loading failed: ${e.message || e}`;
@@ -110,7 +110,7 @@ function showPlan() {
   showDist();
   const c = duel.kick.cross, v = Math.hypot(...duel.kick.v);
   $('plan').textContent = !noKick ? `This kick: ${v.toFixed(1)} m/s, ${c.t.toFixed(2)} s to the goal.`
-    : `No such kick reaches the goal from ${D.toFixed(1)} m. Change the distance or the ball type.`;
+    : `No such kick reaches the goal from ${D.toFixed(1)} m. Change the distance.`;
   drawPad();
 }
 // pointerdown, not click: the pad is redrawn every frame, so press and release never hit the same SVG element
@@ -123,7 +123,6 @@ $('pad').onpointerdown = (ev) => {
   if (SIMPLE) wanted = true; // embedded: click = shoot, as on k1.html
 };
 $('dist').value = duel.cfg.dist;
-for (const x of $('kind').children) x.classList.toggle('on', x.dataset.v === duel.cfg.kind);
 $('dist').oninput = () => {
   duel.cfg.dist = Number($('dist').value);
   choose(target);
@@ -137,7 +136,6 @@ $('viewReset').onclick = () => { wanted = false; duel.reset(); duel.lastKick = n
 const seg = (id, f) => { for (const b of $(id).children) b.onclick = () => { for (const x of $(id).children) x.classList.toggle('on', x === b); f(b.dataset.v); }; };
 seg('cam', (v) => renderer.setCamera(v));
 seg('speed', (v) => { speed = Number(v); });
-seg('kind', (v) => { duel.cfg.kind = v; choose(target); });
 window.onkeydown = (e) => {
   const id = { Space: 'kick', KeyR: 'random', KeyA: 'auto', Backspace: 'viewReset' }[e.code];
   if (id) { e.preventDefault(); $(id).click(); }

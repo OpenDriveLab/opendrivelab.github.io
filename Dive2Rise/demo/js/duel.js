@@ -1,12 +1,12 @@
 // G1 (RoboNaldo free kick) vs K1 (goalkeeper) in one MuJoCo world (tools/g1/build_duel_scene.py):
 // one ground, one ball (the goalkeeper's), each robot with its own foot-ground friction. 2 ms steps.
 // K1 is at the origin facing +x; the ball spot is `dist` in front of it and the G1 behind the ball, facing it.
-import { SHOT_CFG } from './goalkeeper.js';
+import { SHOT_CFG, BOUNCE } from './goalkeeper.js';
 import { GOAL, TRAINED, inEffective } from './field.js';
 
 export const DUEL_CFG = {
   dist: 8,                 // ball spot -> K1 (m)
-  kind: 'air',             // 'air' = crosses the goal in the air (what K1 was trained on), 'ground' = rolls / bounces first, 'any'
+  kind: 'any',             // 'air' = crosses the goal in the air (what K1 was trained on), 'ground' = rolls / bounces first, 'any' = both
   motionStart: 2.5,        // skip the reference's first 2.5 s (standing still)
   spotY: 1.0,              // the ball spot may be up to this far off the centre line
 };
@@ -40,6 +40,7 @@ export class Duel {
     this.g1 = g1; this.d = director; this.sim = director.sim; this.gk = director.gk;
     this.cfg = { ...DUEL_CFG, ...cfg };
     this.d.cfg = { ...this.d.cfg, ballPark: [-40, 30, 0.11] }; // the ball is taken off the pitch after each save
+    this.gk.cfg = { ...this.gk.cfg, bounce: BOUNCE }; // G1's low kicks touch the ground before the goal
     this.d.enterSave = (shot) => this._enterSave(shot);
     this.bank = bank;
     this.missed = 0;
@@ -60,8 +61,9 @@ export class Duel {
     if (!cand.length) return null;
     const S = this.cfg.spotY, u = () => (rng.uniform ? rng.uniform() : rng.random());
     if (y === null) {
+      const kinds = ['air', 'ground'].map((v) => cand.filter(({ c }) => c.kind === v)).filter((l) => l.length); // both equally often
       for (let i = 0; i < 500; i++) {
-        const { k, c } = cand[Math.floor(u() * cand.length)], spotY = (2 * u() - 1) * S, yy = spotY + c.y;
+        const list = kinds[Math.floor(u() * kinds.length)], { k, c } = list[Math.floor(u() * list.length)], spotY = (2 * u() - 1) * S, yy = spotY + c.y;
         if (effective ? inEffective(yy, Math.max(c.z, 0.25)) : Math.abs(yy) <= TRAINED.y[1]) return { ...k, spotY, cross: { ...c, y: yy } };
       }
       return null;
