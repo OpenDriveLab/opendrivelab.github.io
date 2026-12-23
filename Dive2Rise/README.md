@@ -5,7 +5,8 @@ Code: https://github.com/OpenDriveLab/Dive2Rise
 
 - `media/*.mp4`: the page's videos (posters are on the page side).
 - `demo/`: the browser demo (MuJoCo WebAssembly + onnxruntime-web), embedded by the page as
-  `demo/index.html?simple=1&auto=1`; `demo/index.html` is the full version.
+  `demo/index.html?simple=1&auto=1`; `demo/index.html` is the full version (a Unitree G1 with RoboNaldo
+  kicks, the K1 saves); `demo/k1.html` is the goalkeeper alone.
   `demo/assets/*.onnx|*.mjb|*.glb` are gzip-compressed under their own names (the demo decompresses them);
   `walk.onnx` stores its weights and motion features in 16 bit.
 

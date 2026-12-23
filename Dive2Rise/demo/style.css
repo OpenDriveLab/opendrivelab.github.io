@@ -147,3 +147,53 @@ body.simple h1, body.simple h2 { letter-spacing: -.015em; }
 body.simple h1 { font-size: 20px; font-weight: 700; }
 body.simple h2 { font-size: 15px; font-weight: 600; color: var(--fg); }
 body.simple h2 small { letter-spacing: 0; font-size: 12px; font-weight: 500; color: var(--muted); }
+
+/* the big link between the two demos (index.html: G1 vs K1, k1.html: K1 only), same place on both pages */
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; padding: 14px 16px; border-radius: 10px;
+  background: #fff; color: #0a0c12; text-decoration: none; }
+.switch b { display: block; font-size: 18px; line-height: 1.2; font-weight: 700; }
+.switch i { font-style: normal; font-size: 26px; line-height: 1; }
+.switch:hover, .switch:focus-visible { background: var(--accent); }
+
+/* G1 vs K1: numbered main controls */
+.demo .ctl h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--fg); letter-spacing: 0; }
+.demo .ctl h2 em { flex: none; width: 21px; height: 21px; line-height: 21px; border-radius: 50%; text-align: center; font-style: normal; font-size: 12px; font-weight: 700; color: #000; background: var(--accent); }
+.bigval { margin-left: auto; font-size: 24px; line-height: 1; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.padbox { border: 2px solid var(--accent); border-radius: 8px; overflow: hidden; }
+.demo #pad { border-radius: 0; touch-action: manipulation; }
+.hint { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+.k-cross { color: #ffd23f; } .k-ring { color: #ff5050; }
+input.big { display: block; width: 100%; height: 30px; margin: 4px 0 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
+input.big::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--accent) var(--fill, 40%), #2c3542 var(--fill, 40%)); }
+input.big::-moz-range-track { height: 10px; border-radius: 5px; background: #2c3542; }
+input.big::-moz-range-progress { height: 10px; border-radius: 5px; background: var(--accent); }
+input.big::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -8px; border-radius: 50%; background: #fff; border: 4px solid var(--accent); }
+input.big::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 4px solid var(--accent); }
+.ticks { position: relative; height: 26px; }
+.ticks button { position: absolute; top: 0; padding: 1px 7px; font-size: 12px; color: var(--muted); background: none; border-color: transparent; }
+.ticks button:hover { color: var(--fg); }
+.ticks button:nth-child(1) { left: 0; padding-left: 2px; } .ticks button:nth-child(2) { left: 41%; transform: translateX(-50%); } .ticks button:nth-child(3) { right: 0; padding-right: 2px; }
+.demo .seg button { padding: 4px 2px; }
+button.huge { width: 100%; padding: 12px; font-size: 18px; }
+#loading .title { color: var(--fg); }
+/* embed: keep the Kick button in sight */
+body.simple.demo h1 { display: none; }
+body.simple.demo #panel { gap: 10px; padding: 12px 16px; }
+body.simple.demo section { padding-top: 10px; }
+.credit { margin: -4px 0 0; font-size: 13px; color: var(--muted); }
+.credit a { color: var(--accent); font-weight: 600; }
+/* launch speed of the current ball, on the 3D view */
+#speedo { display: inline-flex; align-items: baseline; gap: 7px; margin-top: 12px; padding: 7px 16px; border-radius: 10px;
+  color: #fff; background: rgba(10, 12, 18, .8); font-variant-numeric: tabular-nums; }
+#speedo[hidden] { display: none; }
+#speedo b { font-size: 34px; line-height: 1.1; font-weight: 800; color: var(--accent); }
+#speedo span { font-size: 16px; font-weight: 600; }
+#speedo small { font-size: 13px; color: #c3ccd6; margin-left: 5px; }
+#banner { margin-top: 6px; }
+.demo .ctl h2 label { cursor: inherit; }
+#more { border-top: 1px solid var(--line); padding-top: 10px; }
+#more > summary { color: var(--muted); }
+#more section { margin-top: 10px; }
+#more #log { max-height: 260px; }
+.seg button[hidden] { display: none; }
+@media (max-width: 900px) { #speedo { padding: 4px 11px; margin-top: 8px; } #speedo b { font-size: 24px; } #speedo span { font-size: 13px; } }

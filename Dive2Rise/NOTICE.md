@@ -10,6 +10,9 @@ browser demo (`demo/`) in OpenDriveLab/opendrivelab.github.io `Dive2Rise/` (http
 - **Fonts** in `fonts/`: Figtree and JetBrains Mono, SIL Open Font License 1.1.
 - **Robot model** (`demo/assets/k1_scene.mjb`): compiled from the Booster K1 MJCF and meshes, Copyright 2025 Booster
   Robotics Technology Co., Ltd., Apache License 2.0.
+- **Unitree G1 free kick** (`demo/assets/g1_*`, `demo/assets/duel_*`, `demo/js/g1.js`): policy, controller logic and G1
+  model from RoboNaldo (https://opendrivelab.com/RoboNaldo/), included with the authors' permission. The G1 robot model
+  is by Unitree Robotics.
 - **Pitch model** (`demo/assets/hku_field.glb`): visual model of a football pitch at The University of Hong Kong,
   including the HKU wordmark. The HKU name and logo are trademarks of The University of Hong Kong.
 - **Logos** (`logos/`, `demo/assets/logos/`): Booster Robotics, The University of Hong Kong and OpenDriveLab logos, trademarks of their owners.

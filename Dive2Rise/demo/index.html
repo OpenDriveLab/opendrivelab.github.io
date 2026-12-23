@@ -3,7 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>K1 goalkeeper: save, get up, walk back (MuJoCo WASM)</title>
+  <title>G1 kicks, K1 saves (MuJoCo WASM)</title>
+  <script>
+    // links from before this page became the landing page: live LiDAR input and the estimator experiment are on k1.html
+    if (/[?&](live|est)=/.test(location.search)) location.replace('k1.html' + location.search);
+  </script>
   <link rel="stylesheet" href="style.css">
   <script type="importmap">
   {
@@ -16,233 +20,70 @@
   }
   </script>
 </head>
-<body>
+<body class="demo">
   <div id="view"></div>
   <div id="logos"><img src="assets/logos/booster.png" alt="Booster Robotics"><img src="assets/logos/opendrivelab.png" alt="OpenDriveLab"></div>
-  <button id="viewReset" type="button" title="Reset the robot (Backspace)">↺ Reset</button>
+  <button id="viewReset" type="button" title="Reset both robots (Backspace)">↺ Reset</button>
 
   <div id="hud">
     <div id="pipeline">
-      <div class="step" data-s="armed"><b>1</b>Wait</div>
-      <div class="arrow">›</div>
-      <div class="step" data-s="save"><b>2</b>Save</div>
-      <div class="arrow">›</div>
-      <div class="step" data-s="getup"><b>3</b>Get up</div>
-      <div class="arrow">›</div>
-      <div class="step" data-s="walk"><b>4</b>Walk back</div>
-      <div class="arrow">›</div>
-      <div class="step" data-s="arming"><b>5</b>Get ready</div>
+      <div class="step" data-s="ready"><b>1</b>Ready</div><div class="arrow">›</div>
+      <div class="step" data-s="kick"><b>2</b>G1 kicks</div><div class="arrow">›</div>
+      <div class="step" data-s="save"><b>3</b>K1 saves</div><div class="arrow">›</div>
+      <div class="step" data-s="getup"><b>4</b>Get up</div><div class="arrow">›</div>
+      <div class="step" data-s="walk"><b>5</b>Walk back</div>
     </div>
+    <div id="speedo" hidden></div>
     <div id="banner"></div>
-    <div id="detail"></div>
   </div>
 
   <aside id="panel">
-    <h1>K1 goalkeeper <span>save → get up → back home</span></h1>
+    <a class="switch" id="switch" href="k1.html"><b>K1 goalkeeper only</b><i>→</i></a>
+    <h1>G1 kicks, K1 saves</h1>
+    <p class="credit">G1 kicks with <a href="https://opendrivelab.com/RoboNaldo/" target="_blank" rel="noopener">RoboNaldo</a>, K1 saves with <a href="https://opendrivelab.com/Dive2Rise/" target="_blank" rel="noopener">Dive2Rise</a></p>
+
+    <section class="ctl">
+      <h2><em>1</em>Where should G1 shoot?</h2>
+      <div class="padbox"><svg id="pad" viewBox="0 0 320 190" role="img" aria-label="Goal seen from G1: click to choose where the ball goes"></svg></div>
+      <p class="hint">Click anywhere in the goal. <span class="k-cross">✛</span> your target, <span class="k-ring">◯</span> where this kick lands. Shaded: where K1 saves best.</p>
+    </section>
+
+    <section class="ctl">
+      <h2><em>2</em>Shooting distance <output class="bigval" id="distv"></output></h2>
+      <input id="dist" class="big" type="range" min="5.4" max="12" step="0.1" value="8" aria-label="Distance from the ball to K1 in metres">
+      <div class="ticks"><button data-d="5.4" type="button">Penalty spot</button><button data-d="8" type="button">8 m</button><button data-d="12" type="button">12 m</button></div>
+      <div class="row"><label>Ball</label>
+        <div class="seg" id="kind"><button data-v="air">In the air</button><button data-v="ground">Low</button><button data-v="any">Any</button></div></div>
+      <div id="plan" class="small muted"></div>
+    </section>
+
+    <section class="ctl">
+      <button id="kick" class="primary huge" title="Space">⚽ Kick</button>
+      <div class="row buttons">
+        <button id="random" title="R">🎲 Random target</button>
+        <button id="auto" class="toggle" title="A">🔁 Auto-kick</button>
+      </div>
+    </section>
 
     <section>
-      <h2><span class="adv-only">Shot target</span><span class="simple-only">Click the goal to shoot <small id="rangeHint">Shift-click: full training range</small></span> <small class="adv">click to pick the target (shooter's view, effective save region; Shift+click = full training distribution)</small></h2>
-      <svg id="pad" viewBox="0 0 320 190"></svg>
-      <div class="row">
-        <label for="flight">Flight time</label>
-        <input id="flight" type="range" min="0.65" max="1.5" step="0.01" value="0.8">
-        <span id="flightv" class="mono">0.80 s</span>
-      </div>
-      <div class="row small">
-        <label><input id="randStart" type="checkbox" checked> Random launch point (3–5 m)</label>
-        <label><input id="randTarget" type="checkbox"> Random target</label>
-      </div>
-      <div class="row buttons">
-        <button id="shoot" class="primary adv" title="Space">⚽ Shoot</button>
-        <button id="random" title="R">🎲 Random shot</button>
-        <button id="auto" class="toggle" title="A">🔁 Auto-fire</button>
-      </div>
-      <div id="queued" class="small muted"></div>
-    </section>
-
-    <section id="livesec" class="adv">
-      <h2>Ball source <small>simulated shots / external sensor (LiDAR)</small></h2>
-      <div class="row">
-        <label>Source</label>
-        <div class="seg" id="ballsrc"><button data-v="sim" class="on">Simulated</button><button data-v="live">Live</button></div>
-      </div>
-      <div id="livebox" hidden>
-        <div id="livestat" class="mono small"></div>
-        <div class="row small">
-          <label for="lsigma">Meas. σ</label>
-          <input id="lsigma" type="number" min="0.005" max="0.3" step="0.005" value="0.03" style="width:70px"> m
-          <label><input id="naiveshow" type="checkbox" checked> Baseline: KF without dropping the in-hand phase</label>
-        </div>
-        <h2 style="margin-top:10px">Simulated hand throw <small>set release point / power / angles like in a football game (yellow dashes = predicted trajectory)</small></h2>
-        <div class="tgrid small">
-          <label>Release distance</label><input id="thx" type="range" min="2.5" max="6.5" step="0.05" value="4.0"><span id="thxv" class="mono"></span>
-          <label>Release lateral</label><input id="thy" type="range" min="-2" max="2" step="0.05" value="0"><span id="thyv" class="mono"></span>
-          <label>Release height</label><input id="thz" type="range" min="0.5" max="2.0" step="0.05" value="1.3"><span id="thzv" class="mono"></span>
-          <label>Power</label><input id="thsp" type="range" min="3" max="14" step="0.1" value="7"><span id="thspv" class="mono"></span>
-          <label>Yaw ←→</label><input id="thyaw" type="range" min="-35" max="35" step="0.5" value="0"><span id="thyawv" class="mono"></span>
-          <label>Elevation ↑↓</label><input id="thel" type="range" min="-15" max="50" step="0.5" value="12"><span id="thelv" class="mono"></span>
-          <label>Hand push</label><input id="thpush" type="range" min="0.1" max="0.4" step="0.01" value="0.2"><span id="thpushv" class="mono"></span>
-          <label>LiDAR rate</label><select id="thrate"><option>10</option><option>15</option><option selected>20</option><option>30</option></select><span class="mono">Hz</span>
-        </div>
-        <div id="powerbar"><div id="powerfill"></div><span id="powertxt"></span></div>
-        <div id="aimout" class="mono small"></div>
-        <div class="row buttons">
-          <button id="simthrow" class="primary" title="T: tap = throw with the current power; hold = charge, release to throw">🤾 Throw (T, hold to charge)</button>
-          <button id="autoaim" title="aim at the red cross on the target board">🎯 Aim at target</button>
-          <button id="randthrow">🎲 Random</button>
-        </div>
-        <div class="small muted">Click the target board = aim at that point (power is raised if needed). Arrow keys adjust the angles (Shift ×5).<br>Detector side: UDP :9870 or POST /ball, {"t": seconds, "p": [x, y, z]} (field frame, see README).</div>
+      <div class="grid" id="stats">
+        <div><b id="s_shots">0</b><span>Kicks</span></div><div><b id="s_saves">0</b><span>Saves</span></div><div><b id="s_goals">0</b><span>Goals</span></div>
       </div>
     </section>
 
-    <section id="toolsec" hidden>
-      <details id="calsec">
-        <summary>📐 Calibration <small>LiDAR → field: floor · goal (or virtual) · home spot · check · robot</small></summary>
-        <div id="calcur" class="mono small box"></div>
-        <label class="small"><input id="calshow" type="checkbox"> Keep the calibration layer visible when collapsed (orange = measured goal, green = virtual goal, cyan = home spot, white pole = LiDAR, pink = markers / robot)</label>
-
-        <h3>① Floor → LiDAR height, tilt</h3>
-        <div class="small muted">Keep people off the floor in front of the LiDAR. Fits 10 frames, about 1 s.</div>
-        <div class="row buttons"><button id="cfloor">Fit floor</button><button id="cfloorapply" class="primary" disabled>Apply floor</button></div>
-        <div id="cfloorres" class="mono small"></div>
-
-        <h3>② Goal</h3>
-        <div class="row small">
-          <label>Mode</label>
-          <select id="cgmode"><option value="virtual">Virtual goal (placed by hand)</option><option value="measured">Measured posts (ball at the posts)</option></select>
-        </div>
-        <div id="cgvirt">
-          <div class="small muted">Position relative to the LiDAR (after levelling): forward = straight ahead of the LiDAR, left = left hand when facing the thrower. Goal size = training value (2.8 m wide, 1.4 m high). If the LiDAR is mounted on the goal and cannot see a ball on the goal line well, move the virtual goal forward.</div>
-          <div class="row small">
-            Goal-line centre: forward <input id="cvx" type="number" step="0.05" style="width:64px"> m
-            left <input id="cvy" type="number" step="0.05" style="width:64px"> m
-            heading <input id="cvyaw" type="number" step="1" style="width:56px"> °
-          </div>
-          <div class="row buttons">
-            <button data-nudge="x,0.05">Fwd 5 cm</button><button data-nudge="x,-0.05">Back 5 cm</button>
-            <button data-nudge="y,0.05">Left 5 cm</button><button data-nudge="y,-0.05">Right 5 cm</button>
-            <button data-nudge="yaw,1">Turn left 1°</button><button data-nudge="yaw,-1">Turn right 1°</button>
-          </div>
-          <div class="row buttons"><button id="cvfromcal" title="derive the goal from the saved origin / heading">From current calibration</button><button id="cvfrommeas" title="use the two points captured under Measured posts below">From measured posts</button></div>
-        </div>
-        <div id="cgmeas">
-          <div class="small muted">Ball on the floor, touching the inside of the post, on the goal line (left = the robot's left hand when it faces the thrower)</div>
-          <div class="row buttons caps">
-            <button id="cap_postL">Left post</button><button id="cap_postR">Right post</button><button id="cap_bar" title="optional: hold the ball with its top touching the underside of the crossbar">Crossbar</button>
-          </div>
-          <div class="row small"><label>Goal height</label><input id="cgh" type="number" step="0.01" min="0.5" max="3" placeholder="optional" style="width:80px"> m <span class="muted">(the crossbar capture wins if taken)</span></div>
-        </div>
-
-        <h3>③ Robot home spot (field origin + heading)</h3>
-        <div class="row small">
-          <label>Position</label>
-          <select id="chpos"><option value="goal">d in front of the goal centre</option><option value="ball">Ball placed on the home spot</option><option value="keep">Unchanged</option></select>
-          d <input id="chd" type="number" step="0.05" value="0.6" style="width:56px"> m
-        </div>
-        <div class="row small">
-          <label>Heading</label>
-          <select id="chyaw"><option value="goal">Perpendicular to the goal (normal)</option><option value="fwd">Home spot → ball on the centre line ahead</option><option value="keep">Unchanged</option></select>
-        </div>
-        <div class="row buttons caps"><button id="cap_home">Ball on home spot</button><button id="cap_fwd">Ball on centre line ahead</button></div>
-        <div id="chres" class="mono small"></div>
-        <div class="row buttons"><button id="chapply" class="primary" disabled>Apply and save (origin / heading / goal)</button></div>
-
-        <h3>④ Home check <small>cyan ring = home spot. Put the ball on it; it passes once the ball stays inside the ring for 2 s. Then remove the ball and put the robot where the ball was</small></h3>
-        <div class="row small">
-          <label>Tolerance</label><input id="chtol" type="number" step="0.5" min="1" value="3" style="width:56px"> cm
-          <label><input id="chsnap" type="checkbox" checked> On pass, snap the origin to the measured ball position</label>
-        </div>
-        <div class="row buttons"><button id="chchk" class="primary">Start home check</button><button id="chchkstop" hidden>Cancel</button></div>
-        <div id="chchkbar" class="hcbar"><div></div></div>
-        <div id="chchkres" class="mono small box"></div>
-
-        <h3>⑤ Robot position <small>3 reflective markers (scalene triangle, spacing ≥ 15 cm); remove the ball first</small></h3>
-        <div class="row small">
-          <label>Radius</label><input id="cmrad" type="number" step="0.1" value="0.8" style="width:56px"> m
-          <label>Reflectivity ≥</label><input id="cmthr" type="number" step="5" value="100" style="width:56px">
-        </div>
-        <div class="row buttons"><button id="cmark">Measure markers (2 s)</button><button id="cmtpl" disabled title="press while the robot stands exactly on the home spot">Save as template</button><button id="cmhome" disabled title="make the robot's current stance the home spot">Set as home spot</button></div>
-        <div id="cmres" class="mono small box"></div>
-        <div id="calmsg" class="small"></div>
-      </details>
-
-      <details id="recsec" open>
-        <summary>⏺ Track recording <small>raw ball observations → web_demo/recordings/ on the server</small></summary>
-        <div class="row"><input id="recname" type="text" placeholder="note (optional, goes into the file name)" style="flex:1"><button id="recbtn">⏺ Start recording</button></div>
-        <div id="recstat" class="mono small muted"></div>
-        <div class="row small"><span id="recplay" class="mono"></span><button id="recstop" hidden>Stop replay</button><span style="flex:1"></span><button id="recrefresh">Refresh list</button></div>
-        <div id="reclist" class="small"></div>
-      </details>
+    <section>
+      <div class="row"><label>View</label>
+        <div class="seg" id="cam"><button data-v="duel" class="on">Full</button><button data-v="kicker">G1</button><button data-v="keeper">Goal</button><button data-v="save">Close-up</button></div></div>
+      <div class="row"><label>Speed</label>
+        <div class="seg" id="speed"><button data-v="0.25">¼×</button><button data-v="0.5">½×</button><button data-v="1" class="on">1×</button><button data-v="2">2×</button></div></div>
+      <div class="row small"><label><input id="kfshow" type="checkbox" checked> Show ball tracking: measurements (red), Kalman filter (blue)</label></div>
     </section>
 
-    <section id="simsec">
-      <h2>Simulation</h2>
-      <div class="row adv">
-        <label>Speed</label>
-        <div class="seg" id="speed">
-          <button data-v="0.25">¼×</button><button data-v="0.5">½×</button><button data-v="1" class="on">1×</button><button data-v="2">2×</button><button data-v="4">4×</button>
-        </div>
-      </div>
-      <div class="row">
-        <label>Camera</label>
-        <div class="seg" id="cam">
-          <button data-v="broadcast" class="on">Broadcast</button><button data-v="shooter">Shooter</button><button data-v="goal">Behind goal</button><button data-v="side">Side</button><button data-v="follow">Follow</button><button data-v="wide">Wide</button>
-        </div>
-      </div>
-      <div class="row small adv">
-        <label><input id="ghost" type="checkbox" checked> Reference ghost</label>
-        <label><input id="kfshow" type="checkbox" checked> Ball observations (measurements / Kalman)</label>
-        <label><input id="noise" type="checkbox" checked> Sensor noise</label>
-      </div>
-      <div class="row buttons">
-        <button id="pause" class="adv" title="P">⏸ Pause</button>
-        <button id="push" class="adv" title="F">👋 Push</button>
-        <button id="reset" title="Backspace">↺ Reset</button>
-      </div>
-    </section>
-
-    <section id="statsec">
-      <h2>Statistics</h2>
-      <div id="stats" class="grid"></div>
-    </section>
-
-    <section class="adv">
-      <h2>Policy observation <small>what the save policy actually receives</small></h2>
-      <div class="small muted legend">
-        <span class="dot" style="background:#ff4d4d"></span>Ball position measurement (noisy)
-        <span class="dot" style="background:#29b6ff"></span>Kalman estimate / predicted intercept ±1σ
-        <span class="dot ring"></span>True aim point
-        <span class="dot" style="background:#ffa02e"></span>In-hand phase (dropped, not fed to the KF)
-        <span class="dot" style="background:#c0c6cf"></span>Baseline: in-hand phase not dropped
-      </div>
-      <div id="obs" class="mono small"></div>
-    </section>
-
-    <section class="adv">
-      <h2>State</h2>
-      <div id="info" class="mono small"></div>
-    </section>
-
-    <section class="grow adv">
-      <h2>Events</h2>
-      <div id="log" class="mono small"></div>
-    </section>
-
-    <footer class="small muted adv">
-      Physics: MuJoCo 4.0.1 WASM (the same model, exported from the training env) · inference: onnxruntime-web<br>
-      Save: SaveDR (Mjlab-Goalkeeper-SaveDR-K1) · get-up: bones6 SuperMimic + motion matching · walk back: lafan_walk SuperMimic + motion matching
-    </footer>
+    <section class="adv"><h2>What the goalkeeper sees</h2><div id="info" class="mono small"></div></section>
+    <section class="grow adv"><h2>Event log</h2><div id="log" class="mono small"></div></section>
   </aside>
 
-  <div id="loading">
-    <div class="box">
-      <div class="title">K1 goalkeeper web demo</div>
-      <div id="loadmsg">Loading…</div>
-      <div class="bar"><div id="loadbar"></div></div>
-      <div id="loaddetail" class="small muted"></div>
-    </div>
-  </div>
-
-  <script type="module" src="js/main.js"></script>
+  <div id="loading"><div class="box"><div class="title">G1 kicks, K1 saves</div><div id="loadmsg">Loading…</div><div class="bar"><div id="loadbar"></div></div><div id="loaddetail" class="small muted"></div></div></div>
+  <script type="module" src="js/duel_main.js"></script>
 </body>
 </html>

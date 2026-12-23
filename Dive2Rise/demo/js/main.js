@@ -10,6 +10,7 @@ import { randomShot, solveShot, SHOT_CFG } from './goalkeeper.js';
 import { GOAL, TRAINED, EFFECTIVE, clampEffective, sampleEffective, inEffective } from './field.js';
 import { Rng, yawOf } from './math.js';
 import { syntheticThrow, flyBall, throwVelocity, aimAt } from './balllink.js';
+import { showSpeed, fillSlider } from './ui.js';
 import { LiveTools } from './calib.js';
 
 const $ = (id) => document.getElementById(id);
@@ -83,9 +84,9 @@ if (SIMPLE) { document.body.classList.add('simple'); renderer.resize(); }
 // Where random shots (Random shot, Auto-fire, Random target) and clicks on the goal land:
 //   'train'     the whole training distribution, incl. the high, fast balls it misses (headless --full: ~6 % goals);
 //   'effective' the effective save region, Shift-click for the training range (it saves nearly everything there).
-// The project-page embed (?simple=1) uses 'train' so that some shots go in; ?range= overrides.
-const RANGE = new URLSearchParams(location.search).get('range') || (SIMPLE ? 'train' : 'effective');
-if (SIMPLE && RANGE === 'train') $('rangeHint').textContent = 'yellow: where it saves best';
+// Default: the whole training range (some shots go in); ?range=effective = only where it saves best.
+const RANGE = new URLSearchParams(location.search).get('range') || 'train';
+if (SIMPLE) $('switch').href += '?simple=1';
 
 // ------------------------------------------------------------------ shot pad (shooter's view: +y to the right)
 const pad = $('pad');
@@ -103,14 +104,12 @@ function drawPad() {
   s += `<line x1="0" y1="178" x2="320" y2="178" stroke="#e8e8e8" stroke-width="1.5"/>`;
   s += `<rect x="${PX(-g.halfWidth)}" y="${PZ(g.height)}" width="${g.halfWidth * 200}" height="${g.height * 100}" fill="rgba(255,255,255,0.05)" stroke="#fff" stroke-width="4"/>`;
   s += `<rect x="${PX(t.y[0])}" y="${PZ(t.z[1])}" width="${(t.y[1] - t.y[0]) * 100}" height="${(t.z[1] - t.z[0]) * 100}" fill="none" stroke="#8a96a3" stroke-dasharray="3 4" stroke-width="1"/>`;
-  s += `<text x="${PX(t.y[1]) - 64}" y="${PZ(t.z[1]) + 11}" fill="#8a96a3" font-size="9">Training range</text>`;
   for (const r of EFFECTIVE) {
     s += `<rect x="${PX(r.y[0])}" y="${PZ(r.z[1])}" width="${(r.y[1] - r.y[0]) * 100}" height="${(r.z[1] - r.z[0]) * 100}" fill="rgba(200,255,0,0.10)" stroke="none"/>`;
   }
   const e0 = EFFECTIVE[0], e1 = EFFECTIVE[1];
   const outline = [[e0.y[0], e0.z[0]], [e0.y[0], e0.z[1]], [e1.y[0], e0.z[1]], [e1.y[0], e1.z[1]], [e1.y[1], e1.z[1]], [e1.y[1], e0.z[1]], [e0.y[1], e0.z[1]], [e0.y[1], e0.z[0]]];
   s += `<polygon points="${outline.map(([y, z]) => `${PX(y)},${PZ(z)}`).join(' ')}" fill="none" stroke="#c8ff00" stroke-dasharray="4 3" stroke-width="1.2"/>`;
-  s += `<text x="${PX(e1.y[0]) + 3}" y="${PZ(e1.z[1]) + 11}" fill="#c8ff00" font-size="9">Effective save region</text>`;
   // robot silhouette (ready pose, ~to scale)
   const body = '#9aa7b6';
   s += `<g stroke="${body}" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.9">`;
@@ -125,7 +124,6 @@ function drawPad() {
   s += `<g stroke="#ff5050" stroke-width="2"><circle cx="${PX(target.y)}" cy="${PZ(target.z)}" r="9" fill="none"/>`;
   s += `<line x1="${PX(target.y) - 13}" y1="${PZ(target.z)}" x2="${PX(target.y) + 13}" y2="${PZ(target.z)}"/>`;
   s += `<line x1="${PX(target.y)}" y1="${PZ(target.z) - 13}" x2="${PX(target.y)}" y2="${PZ(target.z) + 13}"/></g>`;
-  if (!SIMPLE) s += `<text x="4" y="12" fill="#cfd8e3" font-size="10">y=${target.y.toFixed(2)} m  z=${target.z.toFixed(2)} m</text>`;
   s += `<g id="padkf"></g><g id="padaim"></g>`;
   pad.innerHTML = s;
 }
@@ -150,7 +148,9 @@ let queued = null;
 let auto = false;
 let speed = 1;
 let paused = false;
-$('flight').addEventListener('input', () => { $('flightv').textContent = `${Number($('flight').value).toFixed(2)} s`; });
+const showFlight = () => { $('flightv').textContent = `${Number($('flight').value).toFixed(2)} s`; fillSlider($('flight')); };
+$('flight').addEventListener('input', showFlight);
+showFlight();
 function makeShot(randomTarget) {
   let s;
   if (randomTarget && RANGE === 'train') s = randomShot(rng);   // target and flight time from the training distribution
@@ -170,7 +170,7 @@ $('shoot').onclick = () => queueShot(false);
 $('random').onclick = () => queueShot(true);
 $('auto').onclick = () => { auto = !auto; $('auto').classList.toggle('on', auto); };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? '▶ Resume' : '⏸ Pause'; };
-$('reset').onclick = () => { queued = null; director.resetRobot(); renderer.trail.length = 0; log('— reset —'); };
+$('reset').onclick = () => { queued = null; director.resetRobot(); director.shotRecord = null; renderer.trail.length = 0; log('— reset —'); };
 $('viewReset').onclick = () => $('reset').click();
 $('push').onclick = () => {
   if (director.state === 'armed' || director.state === 'arming') { log('While armed the robot is pinned in the ready pose (as in training) and cannot be pushed'); return; }
@@ -230,8 +230,9 @@ function setBallSource(mode) {
   if (mode === 'live' && !liveTools) liveTools = new LiveTools({ director, sim, renderer, log });
   for (const id of ['shoot', 'random', 'auto']) $(id).disabled = mode === 'live';
   // the simulated-shot controls are irrelevant with a live ball: make room for the throw panel
-  for (const id of ['flight', 'randStart', 'shoot']) $(id).closest('.row').style.display = mode === 'live' ? 'none' : '';
+  for (const el of [$('flight').closest('section'), $('shoot').closest('section'), $('randStart').closest('.row')]) el.style.display = mode === 'live' ? 'none' : '';
   if (mode === 'live') {
+    $('more').open = true;
     queued = null;
     if (auto) $('auto').click();
     $('speed').querySelector('[data-v="1"]').click(); // sensor data arrives in real time
@@ -416,15 +417,15 @@ function updateUi(ms) {
     d = `walking home: distance ${e.dist.toFixed(2)} m  heading error ${(e.yaw * 57.3).toFixed(1)}°  command v=(${omni.cmd.map((v) => v.toFixed(2)).join(', ')})  MM jumps ${omni.jumps}`;
   } else if (st === 'arming') d = 'moving into the ready pose…';
   else if (st === 'down') d = 'get-up failed repeatedly, press Reset';
-  $('detail').textContent = d;
+  $('detail').textContent = $('more').open || st === 'down' ? d : '';
+  showSpeed($('speedo'), director.shotRecord ? Math.hypot(...gk.initialVel) : null);
   // stats
   const s = director.stats;
   const cell = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   const rate = s.shots ? `${Math.round((100 * (s.saves + s.blocked)) / Math.max(1, s.saves + s.blocked + s.goals + s.wide))}%` : '–';
   const arr = director.lastArrival;
-  if (SIMPLE) $('stats').innerHTML = cell(s.shots, 'Shots') + cell(s.saves + s.blocked, 'Saved') + cell(s.goals, 'Goals');
-  else $('stats').innerHTML = cell(s.shots, 'shots') + cell(s.saves, 'saves') + cell(s.goals, 'goals') +
-    cell(s.blocked + s.wide, 'blocked/wide') + cell(rate, 'no-goal rate') + cell(`${s.getups}/${s.getupAttempts}`, 'get-ups ok/tries') +
+  $('stats').innerHTML = cell(s.shots, 'Shots') + cell(s.saves + s.blocked, 'Saved') + cell(s.goals, 'Goals');
+  $('stats2').innerHTML = cell(s.blocked + s.wide, 'blocked/wide') + cell(rate, 'no-goal rate') + cell(`${s.getups}/${s.getupAttempts}`, 'get-ups ok/tries') +
     cell(s.walks, 'walks home') + cell(arr ? (arr.kinematic ? 'moved' : `${(arr.dist * 100).toFixed(0)} cm`) : '–', 'last home error') +
     cell(arr ? `${(arr.yaw * 57.3).toFixed(1)}°` : '–', 'last heading error');
   $('info').textContent =
